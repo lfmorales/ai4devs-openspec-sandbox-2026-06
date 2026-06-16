@@ -1,0 +1,701 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>JSON → CSV / Excel</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  :root{
+    --bg:#f4f6f9;
+    --panel:#ffffff;
+    --border:#d8dee6;
+    --text:#1f2733;
+    --muted:#65717f;
+    --accent:#2563eb;
+    --accent-hover:#1d4ed8;
+    --accent-soft:#eaf1ff;
+    --danger:#dc2626;
+    --danger-soft:#fdecec;
+    --ok:#16a34a;
+    --shadow:0 1px 3px rgba(16,24,40,.08),0 1px 2px rgba(16,24,40,.06);
+    --radius:10px;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0;
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    background:var(--bg);
+    color:var(--text);
+    line-height:1.5;
+    font-size:15px;
+  }
+  .wrap{max-width:1100px;margin:0 auto;padding:28px 20px 60px}
+  header h1{font-size:22px;margin:0 0 4px}
+  header p{margin:0 0 24px;color:var(--muted);font-size:14px}
+  header code{background:#eef1f5;padding:1px 5px;border-radius:4px;font-size:12px}
+
+  .panel{
+    background:var(--panel);
+    border:1px solid var(--border);
+    border-radius:var(--radius);
+    padding:20px;
+    margin-bottom:20px;
+    box-shadow:var(--shadow);
+  }
+  .panel h2{font-size:14px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:0 0 14px}
+
+  /* Drop zone */
+  #dropzone{
+    border:2px dashed var(--border);
+    border-radius:var(--radius);
+    padding:34px 20px;
+    text-align:center;
+    transition:.15s;
+    cursor:pointer;
+    background:#fbfcfe;
+  }
+  #dropzone.drag{border-color:var(--accent);background:var(--accent-soft)}
+  #dropzone .big{font-size:15px;font-weight:600;margin-bottom:6px}
+  #dropzone .sub{color:var(--muted);font-size:13px}
+  #dropzone:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+
+  .btn{
+    display:inline-flex;align-items:center;gap:7px;
+    border:1px solid var(--border);
+    background:#fff;color:var(--text);
+    padding:9px 16px;border-radius:8px;font-size:14px;font-weight:500;
+    cursor:pointer;transition:.12s;
+  }
+  .btn:hover{background:#f3f5f9}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  .btn.primary:hover{background:var(--accent-hover)}
+  .btn:disabled{opacity:.5;cursor:not-allowed}
+  .btn:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+  .btn-sm{padding:4px 9px;font-size:12px}
+
+  .filebtn-row{margin-top:14px;text-align:center}
+
+  /* File list */
+  table.files{width:100%;border-collapse:collapse;font-size:13px}
+  table.files th,table.files td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--border)}
+  table.files th{color:var(--muted);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.03em}
+  table.files td.num{text-align:right;font-variant-numeric:tabular-nums}
+  .pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:600}
+  .pill.ok{background:#e7f6ec;color:var(--ok)}
+  .pill.err{background:var(--danger-soft);color:var(--danger)}
+  .rm{color:var(--danger);background:var(--danger-soft);border-color:#f4caca}
+  .rm:hover{background:#fbdada}
+
+  /* Options grid */
+  .opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px}
+  .field label{display:block;font-size:13px;font-weight:600;margin-bottom:6px}
+  .field input[type=text],.field select{
+    width:100%;padding:8px 10px;border:1px solid var(--border);border-radius:8px;font-size:14px;font-family:inherit;background:#fff;
+  }
+  .checks{display:flex;flex-direction:column;gap:10px}
+  .check{display:flex;align-items:center;gap:9px;font-size:14px;cursor:pointer}
+  .check input{width:17px;height:17px;cursor:pointer;accent-color:var(--accent)}
+  .hint{color:var(--muted);font-size:12px;margin-top:5px}
+
+  .actions{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+  .summary{color:var(--muted);font-size:13px;margin-left:auto}
+
+  /* Messages */
+  .msg{padding:11px 14px;border-radius:8px;font-size:13.5px;margin-bottom:14px}
+  .msg.error{background:var(--danger-soft);color:#991b1b;border:1px solid #f4caca}
+  .msg.info{background:var(--accent-soft);color:#1e40af;border:1px solid #c7dafc}
+
+  /* Preview */
+  .preview-wrap{overflow:auto;max-height:460px;border:1px solid var(--border);border-radius:8px}
+  table.preview{border-collapse:collapse;font-size:12.5px;white-space:nowrap}
+  table.preview th,table.preview td{border:1px solid var(--border);padding:5px 9px;text-align:left;max-width:280px;overflow:hidden;text-overflow:ellipsis}
+  table.preview thead th{position:sticky;top:0;background:#f0f3f8;z-index:1;font-weight:600}
+  table.preview tbody tr:nth-child(even){background:#fafbfd}
+  table.preview td.empty{color:#cbd2dc}
+  .preview-meta{font-size:12px;color:var(--muted);margin-bottom:8px}
+
+  .hidden{display:none!important}
+  .muted{color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>JSON → CSV / Excel</h1>
+    <p>Conversión fiel en el navegador. Las columnas se nombran <strong>exactamente</strong> como las claves del JSON y los valores salen tal cual — nada se interpreta, renombra ni reordena. Ningún dato sale de tu equipo.</p>
+  </header>
+
+  <!-- Carga -->
+  <section class="panel">
+    <h2>1 · Cargar archivos</h2>
+    <div id="dropzone" tabindex="0" role="button" aria-label="Zona para arrastrar archivos o pulsar para seleccionar">
+      <div class="big">Arrastra aquí tus archivos .json / .jsonl</div>
+      <div class="sub">o pulsa para seleccionarlos — puedes subir varios a la vez</div>
+    </div>
+    <div class="filebtn-row">
+      <button type="button" class="btn" id="pickBtn">Seleccionar archivos…</button>
+      <input type="file" id="fileInput" accept=".json,.jsonl,.ndjson,application/json" multiple class="hidden">
+    </div>
+
+    <div id="fileListWrap" class="hidden" style="margin-top:18px">
+      <table class="files">
+        <thead><tr><th>Archivo</th><th>Estado</th><th class="num">Filas</th><th class="num">Columnas</th><th></th></tr></thead>
+        <tbody id="fileList"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Opciones -->
+  <section class="panel">
+    <h2>2 · Opciones</h2>
+    <div class="opts">
+      <div class="field">
+        <label for="arrayPath">Ruta del array (opcional)</label>
+        <input type="text" id="arrayPath" placeholder="p. ej. response.results">
+        <div class="hint">Notación de punto. Vacío = detección automática.</div>
+      </div>
+      <div class="field">
+        <label for="sep">Separador CSV</label>
+        <select id="sep">
+          <option value=",">Coma ( , )</option>
+          <option value=";">Punto y coma ( ; )</option>
+          <option value="\t">Tabulador ( \t )</option>
+          <option value="|">Barra ( | )</option>
+          <option value=":">Dos puntos ( : )</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Salida</label>
+        <div class="checks">
+          <label class="check"><input type="checkbox" id="optHeader" checked> Incluir fila de cabecera</label>
+          <label class="check"><input type="checkbox" id="optStripNL"> Quitar saltos de línea dentro de las celdas</label>
+          <label class="check"><input type="checkbox" id="optBOM" checked> BOM UTF-8 (compatibilidad Excel)</label>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Resultado -->
+  <section class="panel">
+    <h2>3 · Exportar</h2>
+    <div id="messages"></div>
+    <div class="actions">
+      <button type="button" class="btn primary" id="csvBtn" disabled>⬇ Descargar CSV</button>
+      <button type="button" class="btn primary" id="xlsxBtn" disabled>⬇ Descargar Excel (.xlsx)</button>
+      <span class="summary" id="summary"></span>
+    </div>
+
+    <div id="previewBlock" class="hidden" style="margin-top:20px">
+      <div class="preview-meta" id="previewMeta"></div>
+      <div class="preview-wrap">
+        <table class="preview" id="previewTable"></table>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+"use strict";
+(function(){
+  // ---------- Estado en memoria (sin localStorage/sessionStorage) ----------
+  const files = []; // { id, name, text, rows:[], cols:[], error:null }
+  let nextId = 1;
+
+  // Salida combinada actual
+  let combinedRows = [];
+  let combinedCols = [];
+
+  // ---------- Utilidades DOM ----------
+  const $ = id => document.getElementById(id);
+  const dropzone = $('dropzone');
+  const fileInput = $('fileInput');
+
+  // ---------- Parseo de entrada ----------
+  // Devuelve un array de objetos a partir del texto crudo.
+  function parseToRecords(text, arrayPath){
+    const trimmed = text.replace(/^﻿/, '').trim();
+    if(trimmed === '') throw new Error('El archivo está vacío.');
+
+    let data;
+    let parsedAsJson = false;
+    // Intento 1: JSON estándar
+    try {
+      data = JSON.parse(trimmed);
+      parsedAsJson = true;
+    } catch(e){
+      // Intento 2: JSONLines / NDJSON / MongoDB (un objeto por línea)
+      const lines = trimmed.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
+      const recs = [];
+      for(let i=0;i<lines.length;i++){
+        try { recs.push(JSON.parse(lines[i])); }
+        catch(err){ throw new Error('JSON malformado: no es JSON válido ni JSONLines (error en línea ' + (i+1) + ').'); }
+      }
+      data = recs;
+      parsedAsJson = false;
+    }
+
+    // Si se indicó una ruta de array explícita, navegar hasta ella.
+    if(arrayPath && arrayPath.trim() !== ''){
+      data = navigatePath(data, arrayPath.trim());
+    }
+
+    // Normalizar a array de objetos
+    const arr = coerceToArray(data, !arrayPath);
+    return arr;
+  }
+
+  function navigatePath(obj, path){
+    const parts = path.split('.');
+    let cur = obj;
+    for(const p of parts){
+      if(cur == null) throw new Error('La ruta "' + path + '" no existe en los datos.');
+      if(Array.isArray(cur)){
+        const idx = Number(p);
+        if(!Number.isInteger(idx)) throw new Error('La ruta "' + path + '" apunta dentro de un array con un índice no numérico ("' + p + '").');
+        cur = cur[idx];
+      } else if(typeof cur === 'object'){
+        if(!(p in cur)) throw new Error('La ruta "' + path + '" no existe (falta "' + p + '").');
+        cur = cur[p];
+      } else {
+        throw new Error('La ruta "' + path + '" no existe (valor escalar antes de "' + p + '").');
+      }
+    }
+    return cur;
+  }
+
+  // Convierte el dato parseado en array de objetos.
+  // autoDetect: si true, permite la heurística "objeto con una sola propiedad que contiene el array".
+  function coerceToArray(data, autoDetect){
+    if(Array.isArray(data)) return data;
+    if(data == null) throw new Error('No hay datos que convertir (valor nulo).');
+    if(typeof data === 'object'){
+      if(autoDetect){
+        // ¿Objeto con UNA sola propiedad cuyo valor es un array? → usar ese array.
+        const keys = Object.keys(data);
+        if(keys.length === 1 && Array.isArray(data[keys[0]])){
+          return data[keys[0]];
+        }
+      }
+      // Objeto único → una sola fila
+      return [data];
+    }
+    throw new Error('El contenido no es un objeto ni un array de objetos.');
+  }
+
+  // ---------- Aplanado fiel ----------
+  // Aplana un valor en pares clave→valor con notación de punto / índice,
+  // SIN renombrar, traducir ni reordenar. Mantiene orden de aparición.
+  function flatten(value, prefix, out){
+    if(value === null || value === undefined){
+      out.push([prefix, '']);
+      return;
+    }
+    if(Array.isArray(value)){
+      if(value.length === 0){
+        // array vacío → celda vacía bajo su propia clave
+        out.push([prefix, '']);
+        return;
+      }
+      for(let i=0;i<value.length;i++){
+        flatten(value[i], prefix === '' ? String(i) : prefix + '.' + i, out);
+      }
+      return;
+    }
+    if(typeof value === 'object'){
+      const keys = Object.keys(value);
+      if(keys.length === 0){
+        out.push([prefix, '']);
+        return;
+      }
+      for(const k of keys){
+        flatten(value[k], prefix === '' ? k : prefix + '.' + k, out);
+      }
+      return;
+    }
+    // Escalar
+    out.push([prefix, scalarToString(value)]);
+  }
+
+  function scalarToString(v){
+    if(v === null || v === undefined) return '';
+    if(typeof v === 'boolean') return v ? 'true' : 'false';
+    if(typeof v === 'number') return String(v); // número tal cual
+    return String(v);
+  }
+
+  // Aplana un registro completo. Devuelve un Map (preserva orden) clave→valor string.
+  function flattenRecord(rec){
+    const out = [];
+    if(rec === null || rec === undefined || typeof rec !== 'object' || Array.isArray(rec)){
+      // Registro que no es objeto: columna única "value"
+      flatten(rec, 'value', out);
+    } else {
+      flatten(rec, '', out);
+    }
+    const m = new Map();
+    for(const [k,v] of out){
+      // Si por colisión apareciera la misma clave, conservar la primera (no reordenar/renombrar).
+      if(!m.has(k)) m.set(k, v);
+    }
+    return m;
+  }
+
+  // ---------- Construir salida combinada ----------
+  function rebuild(){
+    combinedRows = [];
+    combinedCols = [];
+    const seen = new Set();
+
+    for(const f of files){
+      if(f.error) continue;
+      for(const rowMap of f.rowMaps){
+        for(const k of rowMap.keys()){
+          if(!seen.has(k)){ seen.add(k); combinedCols.push(k); }
+        }
+        combinedRows.push(rowMap);
+      }
+    }
+    refreshExportState();
+    renderPreview();
+  }
+
+  // ---------- Procesar un archivo ----------
+  function processFile(f){
+    const arrayPath = $('arrayPath').value;
+    f.error = null;
+    f.rowMaps = [];
+    f.cols = [];
+    try {
+      const records = parseToRecords(f.text, arrayPath);
+      if(!Array.isArray(records)) throw new Error('No se obtuvo una lista de registros.');
+      if(records.length === 0) throw new Error('El array está vacío (0 filas).');
+      const colSet = new Set();
+      for(const rec of records){
+        const m = flattenRecord(rec);
+        f.rowMaps.push(m);
+        for(const k of m.keys()) colSet.add(k);
+      }
+      f.cols = Array.from(colSet);
+    } catch(e){
+      f.error = e.message || String(e);
+      f.rowMaps = [];
+      f.cols = [];
+    }
+  }
+
+  function reprocessAll(){
+    for(const f of files) processFile(f);
+    renderFileList();
+    rebuild();
+  }
+
+  // ---------- Lectura de archivos ----------
+  function handleFiles(fileList){
+    const arr = Array.from(fileList);
+    let pending = arr.length;
+    if(pending === 0) return;
+    for(const file of arr){
+      const reader = new FileReader();
+      const entry = { id: nextId++, name: file.name, text:'', rowMaps:[], cols:[], error:null };
+      files.push(entry);
+      reader.onload = () => {
+        entry.text = reader.result;
+        processFile(entry);
+        if(--pending === 0){ renderFileList(); rebuild(); }
+        else { renderFileList(); }
+      };
+      reader.onerror = () => {
+        entry.error = 'No se pudo leer el archivo.';
+        if(--pending === 0){ renderFileList(); rebuild(); }
+        else { renderFileList(); }
+      };
+      reader.readAsText(file);
+    }
+  }
+
+  function removeFile(id){
+    const i = files.findIndex(f => f.id === id);
+    if(i >= 0) files.splice(i,1);
+    renderFileList();
+    rebuild();
+  }
+
+  // ---------- Render lista de archivos ----------
+  function renderFileList(){
+    const wrap = $('fileListWrap');
+    const tbody = $('fileList');
+    tbody.innerHTML = '';
+    if(files.length === 0){ wrap.classList.add('hidden'); return; }
+    wrap.classList.remove('hidden');
+    for(const f of files){
+      const tr = document.createElement('tr');
+
+      const tdName = document.createElement('td');
+      tdName.textContent = f.name;
+      tdName.style.fontWeight = '500';
+      tr.appendChild(tdName);
+
+      const tdStatus = document.createElement('td');
+      const pill = document.createElement('span');
+      if(f.error){
+        pill.className = 'pill err';
+        pill.textContent = 'Error';
+        pill.title = f.error;
+        tdStatus.appendChild(pill);
+        const span = document.createElement('div');
+        span.className = 'muted';
+        span.style.fontSize = '11px';
+        span.style.marginTop = '3px';
+        span.textContent = f.error;
+        tdStatus.appendChild(span);
+      } else {
+        pill.className = 'pill ok';
+        pill.textContent = 'OK';
+        tdStatus.appendChild(pill);
+      }
+      tr.appendChild(tdStatus);
+
+      const tdRows = document.createElement('td');
+      tdRows.className = 'num';
+      tdRows.textContent = f.error ? '—' : f.rowMaps.length;
+      tr.appendChild(tdRows);
+
+      const tdCols = document.createElement('td');
+      tdCols.className = 'num';
+      tdCols.textContent = f.error ? '—' : f.cols.length;
+      tr.appendChild(tdCols);
+
+      const tdRm = document.createElement('td');
+      tdRm.style.textAlign = 'right';
+      const btn = document.createElement('button');
+      btn.className = 'btn btn-sm rm';
+      btn.textContent = 'Quitar';
+      btn.addEventListener('click', () => removeFile(f.id));
+      tdRm.appendChild(btn);
+      tr.appendChild(tdRm);
+
+      tbody.appendChild(tr);
+    }
+  }
+
+  // ---------- Mensajes ----------
+  function setMessages(){
+    const box = $('messages');
+    box.innerHTML = '';
+    const okFiles = files.filter(f => !f.error);
+    const errFiles = files.filter(f => f.error);
+
+    if(files.length === 0) return;
+
+    if(errFiles.length){
+      const m = document.createElement('div');
+      m.className = 'msg error';
+      m.textContent = errFiles.length + ' archivo(s) con error de parseo — revisa la lista. El resto se procesa normalmente.';
+      box.appendChild(m);
+    }
+    if(okFiles.length && combinedRows.length === 0){
+      const m = document.createElement('div');
+      m.className = 'msg error';
+      m.textContent = 'No hay filas que exportar.';
+      box.appendChild(m);
+    }
+  }
+
+  // ---------- Estado de exportación / resumen ----------
+  function refreshExportState(){
+    const has = combinedRows.length > 0 && combinedCols.length > 0;
+    $('csvBtn').disabled = !has;
+    $('xlsxBtn').disabled = !has;
+    const summary = $('summary');
+    if(has){
+      const okFiles = files.filter(f => !f.error).length;
+      summary.textContent = combinedRows.length + ' filas · ' + combinedCols.length + ' columnas · ' + okFiles + ' archivo(s)';
+    } else {
+      summary.textContent = '';
+    }
+    setMessages();
+  }
+
+  // ---------- Vista previa ----------
+  function renderPreview(){
+    const block = $('previewBlock');
+    const table = $('previewTable');
+    table.innerHTML = '';
+    if(combinedRows.length === 0 || combinedCols.length === 0){
+      block.classList.add('hidden');
+      return;
+    }
+    block.classList.remove('hidden');
+
+    const limit = Math.min(50, combinedRows.length);
+    $('previewMeta').textContent = 'Mostrando ' + limit + ' de ' + combinedRows.length + ' filas · ' + combinedCols.length + ' columnas';
+
+    const thead = document.createElement('thead');
+    const htr = document.createElement('tr');
+    for(const c of combinedCols){
+      const th = document.createElement('th');
+      th.textContent = c;
+      htr.appendChild(th);
+    }
+    thead.appendChild(htr);
+    table.appendChild(thead);
+
+    const tbody = document.createElement('tbody');
+    for(let i=0;i<limit;i++){
+      const rowMap = combinedRows[i];
+      const tr = document.createElement('tr');
+      for(const c of combinedCols){
+        const td = document.createElement('td');
+        const v = rowMap.has(c) ? rowMap.get(c) : '';
+        if(v === ''){ td.className = 'empty'; td.textContent = '—'; }
+        else { td.textContent = v; td.title = v; }
+        tr.appendChild(td);
+      }
+      tbody.appendChild(tr);
+    }
+    table.appendChild(tbody);
+  }
+
+  // ---------- Generación CSV ----------
+  function getSeparator(){
+    const v = $('sep').value;
+    return v === '\\t' ? '\t' : v;
+  }
+
+  function csvEscape(value, sep, stripNL){
+    let s = value == null ? '' : String(value);
+    if(stripNL){
+      s = s.replace(/\r\n|\r|\n/g, ' ');
+    }
+    // QUOTE_MINIMAL: entrecomillar solo si contiene separador, comillas o saltos de línea
+    const needsQuote = s.indexOf(sep) !== -1 || s.indexOf('"') !== -1 || /[\r\n]/.test(s);
+    if(needsQuote){
+      s = '"' + s.replace(/"/g, '""') + '"';
+    }
+    return s;
+  }
+
+  function buildCSV(){
+    const sep = getSeparator();
+    const stripNL = $('optStripNL').checked;
+    const includeHeader = $('optHeader').checked;
+    const EOL = '\r\n';
+    const lines = [];
+
+    if(includeHeader){
+      lines.push(combinedCols.map(c => csvEscape(c, sep, stripNL)).join(sep));
+    }
+    for(const rowMap of combinedRows){
+      const cells = combinedCols.map(c => csvEscape(rowMap.has(c) ? rowMap.get(c) : '', sep, stripNL));
+      lines.push(cells.join(sep));
+    }
+    return lines.join(EOL);
+  }
+
+  // ---------- Generación matriz (para Excel) ----------
+  function buildMatrix(){
+    const includeHeader = $('optHeader').checked;
+    const stripNL = $('optStripNL').checked;
+    const rows = [];
+    if(includeHeader) rows.push(combinedCols.slice());
+    for(const rowMap of combinedRows){
+      const r = combinedCols.map(c => {
+        let v = rowMap.has(c) ? rowMap.get(c) : '';
+        if(stripNL && v) v = v.replace(/\r\n|\r|\n/g, ' ');
+        return v;
+      });
+      rows.push(r);
+    }
+    return rows;
+  }
+
+  // ---------- Nombre de archivo ----------
+  function baseName(name){
+    return name.replace(/\.[^.]+$/, '');
+  }
+  function outputName(ext){
+    const ok = files.filter(f => !f.error);
+    if(ok.length === 0) return 'salida.' + ext;
+    if(ok.length === 1) return baseName(ok[0].name) + '.' + ext;
+    return 'combinado_' + ok.length + '_archivos.' + ext;
+  }
+
+  // ---------- Descargas ----------
+  function downloadBlob(blob, filename){
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function downloadCSV(){
+    if(combinedRows.length === 0) return;
+    let csv = buildCSV();
+    const useBOM = $('optBOM').checked;
+    const parts = [];
+    if(useBOM) parts.push('﻿');
+    parts.push(csv);
+    const blob = new Blob(parts, { type:'text/csv;charset=utf-8;' });
+    downloadBlob(blob, outputName('csv'));
+  }
+
+  function downloadXLSX(){
+    if(combinedRows.length === 0) return;
+    if(typeof XLSX === 'undefined'){
+      const box = $('messages');
+      const m = document.createElement('div');
+      m.className = 'msg error';
+      m.textContent = 'No se pudo cargar la librería SheetJS (sin conexión al CDN). El Excel no está disponible, pero el CSV sí.';
+      box.appendChild(m);
+      return;
+    }
+    const matrix = buildMatrix();
+    const ws = XLSX.utils.aoa_to_sheet(matrix);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'POIs');
+    XLSX.writeFile(wb, outputName('xlsx'));
+  }
+
+  // ---------- Eventos ----------
+  $('pickBtn').addEventListener('click', () => fileInput.click());
+  dropzone.addEventListener('click', () => fileInput.click());
+  dropzone.addEventListener('keydown', e => {
+    if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); fileInput.click(); }
+  });
+  fileInput.addEventListener('change', e => {
+    handleFiles(e.target.files);
+    fileInput.value = ''; // permite recargar el mismo archivo
+  });
+
+  ['dragenter','dragover'].forEach(ev =>
+    dropzone.addEventListener(ev, e => { e.preventDefault(); e.stopPropagation(); dropzone.classList.add('drag'); }));
+  ['dragleave','drop'].forEach(ev =>
+    dropzone.addEventListener(ev, e => { e.preventDefault(); e.stopPropagation(); dropzone.classList.remove('drag'); }));
+  dropzone.addEventListener('drop', e => {
+    if(e.dataTransfer && e.dataTransfer.files) handleFiles(e.dataTransfer.files);
+  });
+
+  // Reprocesar al cambiar ruta del array
+  $('arrayPath').addEventListener('input', debounce(reprocessAll, 300));
+
+  // Cambios de opciones que afectan a la vista previa o estado
+  ['sep','optHeader','optStripNL','optBOM'].forEach(id => {
+    $(id).addEventListener('change', () => { /* afectan solo a la salida; vista previa muestra valores crudos */ });
+  });
+
+  $('csvBtn').addEventListener('click', downloadCSV);
+  $('xlsxBtn').addEventListener('click', downloadXLSX);
+
+  function debounce(fn, ms){
+    let t;
+    return function(){ clearTimeout(t); t = setTimeout(fn, ms); };
+  }
+})();
+</script>
+</body>
+</html>
