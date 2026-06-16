@@ -52,5 +52,5 @@ Cuida el diseño: interfaz limpia y profesional, responsive, con foco de teclado
 
 ## Observaciones de la exploración
 No entiendo por qué a mi no se me ha generado un project.md
-Tampoco se ha generado ningún Claude/skills ni nada similar
-Curiosa la especificación que genera del config.yaml
+Muy claros los pasos que sigue (al menos en las distintos archivos de especificaciones)
+Utiliza una estructura similar a Github y los PR, ¿no?
